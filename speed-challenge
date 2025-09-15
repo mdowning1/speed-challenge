@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Virtual Speed Challenge — Demo</title>
+  <style>
+    body{font-family:system-ui,-apple-system,'Segoe UI',Roboto,Arial;margin:20px;background:#f7fafc;color:#0f172a}
+    h1{font-size:1.4rem;margin-bottom:8px}
+    .controls{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+    select,input,button{padding:8px;border-radius:6px;border:1px solid #cbd5e1}
+    .track{position:relative;height:120px;background:linear-gradient(#fff,#f1f5f9);border:2px solid #cbd5e1;border-radius:8px;padding:12px;overflow:hidden}
+    .meter-mark{position:absolute;left:0;top:0;height:100%;width:2px;background:#94a3b8}
+    .meter-label{position:absolute;top:4px;font-size:12px;background:#fff;padding:2px 6px;border-radius:4px;border:1px solid #e2e8f0}
+    .runner{position:absolute;left:0;bottom:12px;width:36px;height:36px;border-radius:50%;background:#60a5fa;display:flex;align-items:center;justify-content:center;color:white;font-weight:700}
+    .table{width:100%;border-collapse:collapse;margin-top:12px}
+    .table th,.table td{border:1px solid #e2e8f0;padding:6px;text-align:center}
+    .questions{margin-top:14px}
+    .btn-primary{background:#2563eb;color:white;border:none}
+    .btn-ghost{background:transparent}
+    .small{font-size:13px;padding:6px}
+    .status{margin-top:8px;font-size:13px;color:#374151}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    @media (max-width:800px){.grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <h1>Virtual Speed Challenge — Web Demo</h1>
+  <div class="controls">
+    <label>Task:
+      <select id="taskSelect">
+        <option>Hopping</option>
+        <option>Walking Backwards</option>
+        <option>Walking (Regular)</option>
+        <option>Speed Walking</option>
+      </select>
+    </label>
+
+    <label>Mode:
+      <select id="modeSelect">
+        <option value="auto">Auto-record (simulated)</option>
+        <option value="manual">Manual-record (student clicks)</option>
+      </select>
+    </label>
+
+    <label>Simulated Pace (m/s):
+      <input id="pace" type="number" value="1.5" step="0.1" min="0.2" style="width:90px" />
+    </label>
+
+    <button id="startBtn" class="btn-primary">Start Trial</button>
+    <button id="resetBtn" class="btn-ghost">Reset</button>
+  </div>
+
+  <div class="track" id="track">
+    <!-- marks: 0m, 5m, 10m (visual positions based on percent) -->
+    <div class="meter-mark" style="left:0%"></div>
+    <div class="meter-label" style="left:2%">0 m</div>
+
+    <div class="meter-mark" style="left:50%"></div>
+    <div class="meter-label" style="left:48%">5 m</div>
+
+    <div class="meter-mark" style="left:100%"></div>
+    <div class="meter-label" style="left:92%">10 m</div>
+
+    <div id="runner" class="runner">▶</div>
+  </div>
+
+  <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <button id="record5" class="small">Record 5 m (Manual)</button>
+    <button id="record10" class="small">Record 10 m (Manual)</button>
+    <button id="copyCSV" class="small">Copy CSV to Clipboard</button>
+    <button id="downloadCSV" class="small">Download CSV</button>
+  </div>
+
+  <div class="status" id="status">Status: ready</div>
+
+  <table class="table" id="dataTable">
+    <thead>
+      <tr><th>Task</th><th>Distance (m)</th><th>Time (s)</th><th>Speed (m/s)</th></tr>
+    </thead>
+    <tbody>
+      <!-- 8 rows matching original doc order -->
+    </tbody>
+  </table>
+
+  <div class="questions grid">
+    <div>
+      <h3>Quick answers</h3>
+      <p><strong>Fastest:</strong> <span id="fastest">—</span></p>
+      <p><strong>Slowest:</strong> <span id="slowest">—</span></p>
+
+      <h4>Auto-calculations (pick a row to use)</h4>
+      <label>Use row for Q3 (speed walking, 10m) — row #: <input id="q3row" type="number" value="8" min="1" style="width:60px"/></label>
+      <div style="margin-top:6px">
+        <button id="q3calc" class="small">Calculate Q3 (distance in 10 min)</button>
+      </div>
+      <div id="q3result"></div>
+
+      <hr />
+      <label>Use row for Q4 (hopping, 5m) — row #: <input id="q4row" type="number" value="1" min="1" style="width:60px"/></label>
+      <div style="margin-top:6px">
+        <button id="q4calc" class="small">Calculate Q4 (time for 30 m)</button>
+      </div>
+      <div id="q4result"></div>
+
+    </div>
+
+    <div>
+      <h3>Reflection Questions (from original)</h3>
+      <ol>
+        <li>Which task and distance resulted in the fastest speed?</li>
+        <li>Which task and distance resulted in the slowest speed?</li>
+        <li>How far could you speed walk in 10 minutes based on your speed for the 10 meter trial? Show your work!</li>
+        <li>How long would it take you to hop 30 meters based on your speed for the 5 meter trial? Show your work!</li>
+        <li>How far could you travel walking backwards in 15 minutes based on your results for the 5 meter trial? Show your work!</li>
+        <li>How long would it take you to walk (regular rate) 1 kilometer (or 1,000 m) based on your speed for the 10 meter trial? Show your work!</li>
+        <li>Are your results accurate? Why or why not?</li>
+      </ol>
+    </div>
+  </div>
+
+<script>
+(function(){
+  // Data model: 8 rows in original order
+  const rows = [
+    ['Hopping',5,'',''],
+    ['Hopping',10,'',''],
+    ['Walking Backwards',5,'',''],
+    ['Walking Backwards',10,'',''],
+    ['Walking (Regular)',5,'',''],
+    ['Walking (Regular)',10,'',''],
+    ['Speed Walking',5,'',''],
+    ['Speed Walking',10,'','']
+  ];
+
+  const tbody = document.querySelector('#dataTable tbody');
+  function renderTable(){
+    tbody.innerHTML='';
+    rows.forEach((r,i)=>{
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${r[0]}</td><td>${r[1]}</td><td contenteditable="true" data-row="${i}" class="timecell">${r[2]}</td><td class="speedcell">${r[3]}</td>`;
+      tbody.appendChild(tr);
+    });
+    attachEditableHandlers();
+    updateFastSlow();
+  }
+
+  function attachEditableHandlers(){
+    document.querySelectorAll('.timecell').forEach(td=>{
+      td.addEventListener('input',e=>{
+        const idx = +td.dataset.row;
+        const val = td.textContent.trim();
+        rows[idx][2] = val;
+        computeSpeedForRow(idx);
+      });
+    });
+  }
+
+  function computeSpeedForRow(idx){
+    const dist = rows[idx][1];
+    const time = parseFloat(rows[idx][2]);
+    const speed = (time>0)?(dist/time):'';
+    rows[idx][3] = (speed==='')?'':speed.toFixed(2);
+    renderTable();
+  }
+
+  function updateFastSlow(){
+    let best = null, worst = null;
+    rows.forEach((r,i)=>{
+      const s = parseFloat(r[3]);
+      if(!isNaN(s)){
+        if(best===null || s>best.val) best={idx:i,val:s};
+        if(worst===null || s<worst.val) worst={idx:i,val:s};
+      }
+    });
+    document.getElementById('fastest').textContent = best?`${rows[best.idx][0]} ${rows[best.idx][1]}m — ${best.val.toFixed(2)} m/s`:'—';
+    document.getElementById('slowest').textContent = worst?`${rows[worst.idx][0]} ${rows[worst.idx][1]}m — ${worst.val.toFixed(2)} m/s`:'—';
+  }
+
+  renderTable();
+
+  // Runner animation + timing
+  const runner = document.getElementById('runner');
+  const track = document.getElementById('track');
+  let animationId = null;
+  let startTime = null;
+  let recorded = {t5:null,t10:null};
+
+  function startAutoTrial(){
+    const pace = parseFloat(document.getElementById('pace').value) || 1.5; // m/s
+    const totalDistance = 10; // meters
+    startTime = performance.now();
+    recorded = {t5:null,t10:null};
+    cancelAnimationFrame(animationId);
+    function frame(now){
+      const elapsed = (now - startTime)/1000; // sec
+      const distance = Math.min(pace*elapsed, totalDistance);
+      const percent = (distance/totalDistance)*100;
+      runner.style.left = `calc(${percent}% - 18px)`;
+      // check markers
+      if(distance>=5 && recorded.t5===null){ recorded.t5 = elapsed; recordTimeToRows(5,elapsed); }
+      if(distance>=10 && recorded.t10===null){ recorded.t10 = elapsed; recordTimeToRows(10,elapsed); stopAnimation(); }
+      animationId = requestAnimationFrame(frame);
+    }
+    animationId = requestAnimationFrame(frame);
+    setStatus('Running (auto). Pace: '+pace+' m/s');
+  }
+
+  function stopAnimation(){
+    cancelAnimationFrame(animationId);
+    setStatus('Finished');
+  }
+
+  function resetRunner(){
+    cancelAnimationFrame(animationId);
+    runner.style.left = '0px';
+    startTime = null; recorded = {t5:null,t10:null};
+    setStatus('Ready');
+  }
+
+  function recordTimeToRows(distance,sec){
+    // find the matching rows for selected task and distance that are empty, fill them in order
+    const selectedTask = document.getElementById('taskSelect').value;
+    for(let i=0;i<rows.length;i++){
+      if(rows[i][0]===selectedTask && rows[i][1]===distance && rows[i][2]===''){
+        rows[i][2] = sec.toFixed(2);
+        computeSpeedForRow(i);
+        break;
+      }
+    }
+  }
+
+  document.getElementById('startBtn').addEventListener('click',()=>{
+    const mode = document.getElementById('modeSelect').value;
+    if(mode==='auto'){ startAutoTrial(); }
+    else { // manual: start timer but wait for user to click record
+      startTime = performance.now(); setStatus('Manual running — click Record 5m / 10m when your team times them.');
+    }
+  });
+
+  document.getElementById('resetBtn').addEventListener('click',()=>{ resetRunner(); // clear manual start
+    // also clear rows
+    for(let i=0;i<rows.length;i++){ rows[i][2]=''; rows[i][3]=''; }
+    renderTable();
+    setStatus('Reset — ready for next trial');
+  });
+
+  document.getElementById('record5').addEventListener('click',()=>{
+    if(!startTime){ setStatus('Start a manual trial first.'); return; }
+    const sec = (performance.now()-startTime)/1000;
+    recordTimeToRows(5,sec);
+    setStatus('Recorded 5 m at '+sec.toFixed(2)+' s');
+  });
+  document.getElementById('record10').addEventListener('click',()=>{
+    if(!startTime){ setStatus('Start a manual trial first.'); return; }
+    const sec = (performance.now()-startTime)/1000;
+    recordTimeToRows(10,sec);
+    setStatus('Recorded 10 m at '+sec.toFixed(2)+' s');
+  });
+
+  function setStatus(t){ document.getElementById('status').textContent = 'Status: '+t; }
+
+  // CSV export
+  function buildCSV(){
+    let csv = 'Task,Distance (m),Time (s),Speed (m/s)\n';
+    rows.forEach(r=>{ csv += `${r[0]},${r[1]},${r[2]},${r[3]}\n`; });
+    return csv;
+  }
+  document.getElementById('copyCSV').addEventListener('click',async()=>{
+    const csv = buildCSV();
+    try{ await navigator.clipboard.writeText(csv); alert('Copied CSV to clipboard — paste into Google Sheets.'); }catch(e){ alert('Clipboard not available. Try Download.'); }
+  });
+  document.getElementById('downloadCSV').addEventListener('click',()=>{
+    const blob = new Blob([buildCSV()],{type:'text/csv'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href=url; a.download='speed_challenge.csv'; a.click(); URL.revokeObjectURL(url);
+  });
+
+  // Quick calc Q3 (distance in 10 minutes based on speed from chosen row)
+  document.getElementById('q3calc').addEventListener('click',()=>{
+    const rowIdx = parseInt(document.getElementById('q3row').value,10)-1;
+    if(!rows[rowIdx] || rows[rowIdx][1]!==10 || rows[rowIdx][3]===''){ alert('Pick a valid row that has a 10 m speed (e.g., row 8 for Speed Walking 10m).'); return; }
+    const speed = parseFloat(rows[rowIdx][3]);
+    const tenMin = 10*60; // seconds
+    const dist = speed * tenMin;
+    document.getElementById('q3result').textContent = `Distance in 10 minutes = ${dist.toFixed(2)} m`;
+  });
+
+  document.getElementById('q4calc').addEventListener('click',()=>{
+    const rowIdx = parseInt(document.getElementById('q4row').value,10)-1;
+    if(!rows[rowIdx] || rows[rowIdx][1]!==5 || rows[rowIdx][3]===''){ alert('Pick a valid row that has a 5 m speed (e.g., row 1 for Hopping 5m).'); return; }
+    const speed = parseFloat(rows[rowIdx][3]);
+    const timeFor30 = 30 / speed; // seconds
+    document.getElementById('q4result').textContent = `Time to hop 30 m = ${timeFor30.toFixed(2)} s`;
+  });
+
+})();
+</script>
+</body>
+</html>
